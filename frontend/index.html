@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SQL Query Execution Visualizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0A0C10;--bg2:#0F1117;--bg3:#161922;--bg4:#1C2030;
+  --border:#252A38;--border2:#2E3548;
+  --text:#E8EBF0;--text2:#8B95A8;--text3:#545F72;
+  --accent:#4F8EF7;--accent2:#3A6DD8;--accent3:#6BA3FF;
+  --green:#3ECC7F;--green2:#2A9E5F;
+  --amber:#F5A623;--amber2:#C7831A;
+  --red:#F25555;--purple:#9B6AF5;
+  --teal:#2DD4BF;--pink:#F472B6;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Space Grotesk',system-ui,sans-serif;
+  --r4:4px;--r8:8px;--r12:12px;--r16:16px;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;overflow-x:hidden}
+/* Scrollbars */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* Layout */
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh}
+.header{background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:16px;position:sticky;top:0;z-index:100}
+.logo{font-size:15px;font-weight:700;letter-spacing:-0.3px;color:var(--text)}
+.logo span{color:var(--accent)}
+.header-badge{background:var(--bg4);border:1px solid var(--border);padding:2px 8px;border-radius:20px;font-size:11px;color:var(--text3);font-family:var(--mono)}
+.main{display:grid;grid-template-columns:380px 1fr;height:calc(100vh - 56px);overflow:hidden}
+.left-panel{background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.right-panel{display:flex;flex-direction:column;overflow:hidden}
+
+/* Tabs */
+.tabs{display:flex;border-bottom:1px solid var(--border);padding:0 16px}
+.tab{padding:12px 14px;font-size:12px;font-weight:500;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:color .2s,border-color .2s;white-space:nowrap}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:hover:not(.active){color:var(--text2)}
+.tab-content{flex:1;overflow-y:auto;padding:16px}
+
+/* Query Input */
+.query-section{padding:16px;border-bottom:1px solid var(--border)}
+.section-label{font-size:10px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--text3);margin-bottom:8px}
+.query-editor{position:relative}
+textarea{
+  width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);
+  font-family:var(--mono);font-size:12.5px;line-height:1.7;padding:12px;
+  border-radius:var(--r8);resize:vertical;min-height:120px;outline:none;
+  transition:border-color .2s
+}
+textarea:focus{border-color:var(--accent)}
+.query-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{
+  padding:7px 14px;border-radius:var(--r8);font-family:var(--sans);font-size:12px;font-weight:500;
+  cursor:pointer;transition:all .15s;border:1px solid var(--border);background:var(--bg3);
+  color:var(--text2);display:inline-flex;align-items:center;gap:6px
+}
+.btn:hover{background:var(--bg4);color:var(--text)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.primary:hover{background:var(--accent2)}
+.btn.sm{padding:4px 10px;font-size:11px;border-radius:var(--r4)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.strategy-row{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.strategy-label{font-size:11px;color:var(--text3)}
+.strategy-opts{display:flex;gap:4px}
+.strategy-opt{padding:4px 10px;border-radius:20px;font-size:11px;font-weight:500;cursor:pointer;
+  border:1px solid var(--border);background:transparent;color:var(--text3);transition:all .15s}
+.strategy-opt.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.strategy-opt:hover:not(.active){border-color:var(--border2);color:var(--text2)}
+
+/* Examples */
+.examples-list{display:flex;flex-direction:column;gap:6px;padding:12px 16px}
+.example-item{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--r8);
+  padding:10px 12px;cursor:pointer;transition:border-color .15s
+}
+.example-item:hover{border-color:var(--accent)}
+.example-title{font-size:12px;font-weight:500;color:var(--text2);margin-bottom:4px}
+.example-sql{font-family:var(--mono);font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Schema viewer */
+.schema-table{margin-bottom:12px;border:1px solid var(--border);border-radius:var(--r8);overflow:hidden}
+.schema-header{background:var(--bg3);padding:8px 12px;display:flex;align-items:center;justify-content:space-between}
+.schema-name{font-size:12px;font-weight:600;color:var(--text)}
+.schema-count{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.schema-cols{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px;border-top:1px solid var(--border)}
+.col-pill{font-size:10px;font-family:var(--mono);color:var(--teal);background:rgba(45,212,191,.08);
+  border:1px solid rgba(45,212,191,.2);padding:2px 6px;border-radius:20px}
+
+/* Status bar */
+.status-bar{
+  background:var(--bg2);border-bottom:1px solid var(--border);padding:10px 20px;
+  display:flex;align-items:center;gap:16px;font-size:12px;color:var(--text3);flex-shrink:0
+}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--border2)}
+.status-dot.ready{background:var(--green)}
+.status-dot.running{background:var(--amber);animation:pulse 1s ease infinite}
+.status-dot.error{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.stat-chip{display:inline-flex;align-items:center;gap:4px}
+.stat-chip strong{color:var(--text);font-weight:500}
+
+/* Right panel: visualization area */
+.viz-area{flex:1;overflow:hidden;display:grid;grid-template-rows:auto 1fr}
+.viz-tabs{background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:0;flex-shrink:0}
+.viz-tab{padding:12px 16px;font-size:12px;font-weight:500;color:var(--text3);cursor:pointer;
+  border-bottom:2px solid transparent;transition:all .2s;white-space:nowrap}
+.viz-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.viz-tab:hover:not(.active){color:var(--text2)}
+.viz-content{overflow-y:auto;padding:20px;background:var(--bg)}
+
+/* Plan Tree */
+.plan-tree{display:flex;flex-direction:column;align-items:center;padding:20px 0;gap:0}
+.tree-node{position:relative;display:flex;flex-direction:column;align-items:center}
+.tree-node-box{
+  border:1px solid var(--border2);border-radius:var(--r12);padding:12px 16px;
+  background:var(--bg3);min-width:200px;max-width:280px;cursor:pointer;
+  transition:border-color .2s,background .2s;position:relative;overflow:hidden
+}
+.tree-node-box::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--color,var(--accent));opacity:.6}
+.tree-node-box:hover{border-color:var(--border2);background:var(--bg4)}
+.tree-node-box.active{border-color:var(--accent)!important;background:rgba(79,142,247,.08)}
+.tree-node-box.active::before{opacity:1}
+.node-type-badge{font-size:9px;font-weight:600;letter-spacing:1px;text-transform:uppercase;
+  color:var(--color,var(--accent));margin-bottom:4px}
+.node-desc{font-size:12px;color:var(--text2);line-height:1.5}
+.node-desc strong{color:var(--text);font-family:var(--mono)}
+.node-stats{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.node-stat{font-size:10px;color:var(--text3);font-family:var(--mono);
+  background:var(--bg);border:1px solid var(--border);padding:1px 6px;border-radius:3px}
+.tree-connector{width:1px;height:28px;background:var(--border2);flex-shrink:0;position:relative}
+.tree-connector::after{content:'▼';position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);
+  font-size:8px;color:var(--border2)}
+.tree-children{display:flex;gap:40px;align-items:flex-start;position:relative}
+.tree-children::before{
+  content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:calc(100% - 200px);height:1px;background:var(--border2)
+}
+
+/* Execution steps */
+.steps-container{display:flex;flex-direction:column;gap:12px}
+.playback-bar{
+  background:var(--bg2);border:1px solid var(--border);border-radius:var(--r12);
+  padding:16px;margin-bottom:16px;display:flex;flex-direction:column;gap:12px
+}
+.playback-controls{display:flex;align-items:center;gap:10px}
+.play-btn{
+  width:36px;height:36px;border-radius:50%;background:var(--accent);
+  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:14px;transition:background .15s
+}
+.play-btn:hover{background:var(--accent2)}
+.step-info{flex:1;font-size:12px;color:var(--text3)}
+.step-info strong{color:var(--text)}
+.progress-bar{height:3px;background:var(--border);border-radius:2px;overflow:hidden}
+.progress-fill{height:100%;background:var(--accent);transition:width .3s}
+.speed-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text3)}
+.speed-input{width:80px;height:4px;accent-color:var(--accent)}
+
+.step-card{
+  background:var(--bg2);border:1px solid var(--border);border-radius:var(--r12);
+  padding:16px;transition:border-color .2s;position:relative;overflow:hidden
+}
+.step-card.active-step{border-color:var(--accent)}
+.step-card.active-step::after{
+  content:'';position:absolute;top:0;left:0;bottom:0;width:3px;background:var(--accent)
+}
+.step-num{
+  position:absolute;top:16px;right:16px;font-size:10px;font-weight:700;font-family:var(--mono);
+  color:var(--text3);background:var(--bg4);border:1px solid var(--border);
+  padding:2px 6px;border-radius:20px
+}
+.step-header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.step-type-icon{
+  width:32px;height:32px;border-radius:var(--r8);display:flex;align-items:center;
+  justify-content:center;font-size:14px;flex-shrink:0
+}
+.step-title{font-size:13px;font-weight:600;color:var(--text)}
+.step-subtitle{font-size:11px;color:var(--text3);margin-top:1px}
+.step-explanation{font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:10px;
+  padding:8px 10px;background:var(--bg);border-radius:var(--r8);border:1px solid var(--border)}
+.step-stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px;margin-bottom:10px}
+.stat-box{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r8);padding:8px}
+.stat-box-label{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--text3);margin-bottom:2px}
+.stat-box-value{font-size:16px;font-weight:600;font-family:var(--mono);color:var(--text)}
+.stat-box.highlight .stat-box-value{color:var(--accent)}
+
+/* Mini table */
+.mini-table-wrap{overflow-x:auto}
+.mini-table{width:100%;border-collapse:collapse;font-size:11px;font-family:var(--mono)}
+.mini-table th{background:var(--bg4);color:var(--text3);padding:4px 8px;text-align:left;
+  border-bottom:1px solid var(--border);white-space:nowrap;font-weight:500;font-size:10px}
+.mini-table td{padding:3px 8px;border-bottom:1px solid var(--border);color:var(--text2);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.mini-table tr:last-child td{border-bottom:none}
+.mini-table tr:hover td{background:var(--bg4)}
+
+/* Cost comparison */
+.cost-bars{display:flex;flex-direction:column;gap:12px}
+.cost-bar-row{display:flex;flex-direction:column;gap:4px}
+.cost-bar-header{display:flex;justify-content:space-between;align-items:center}
+.cost-bar-label{font-size:12px;font-weight:500;color:var(--text2);display:flex;align-items:center;gap:6px}
+.cost-bar-value{font-size:12px;font-family:var(--mono);color:var(--text3)}
+.cost-bar-track{height:20px;background:var(--bg3);border-radius:var(--r4);overflow:hidden;
+  border:1px solid var(--border)}
+.cost-bar-fill{height:100%;border-radius:var(--r4);display:flex;align-items:center;
+  padding-left:8px;font-size:10px;font-weight:600;color:#fff;transition:width 1s ease}
+.badge-rec{font-size:9px;padding:2px 6px;border-radius:20px;background:rgba(62,204,127,.15);
+  color:var(--green);border:1px solid rgba(62,204,127,.3)}
+
+/* Optimization section */
+.opt-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r12);
+  padding:16px;margin-bottom:12px}
+.opt-rule{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.opt-rule:last-child{border-bottom:none}
+.opt-rule-icon{font-size:16px;flex-shrink:0}
+.opt-rule-name{font-size:12px;font-weight:500;color:var(--text);margin-bottom:2px}
+.opt-rule-desc{font-size:11px;color:var(--text3)}
+.opt-rule-impact{font-size:10px;color:var(--green);margin-top:2px}
+
+/* Results table */
+.results-section{padding:20px}
+.results-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.results-count{font-size:12px;color:var(--text3)}
+.result-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r12)}
+table.result-table{width:100%;border-collapse:collapse;font-size:12px}
+.result-table th{background:var(--bg3);color:var(--text3);padding:8px 12px;text-align:left;
+  font-size:10px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;
+  border-bottom:1px solid var(--border);white-space:nowrap}
+.result-table td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text2);
+  font-family:var(--mono);white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.result-table tr:last-child td{border-bottom:none}
+.result-table tr:hover td{background:var(--bg3)}
+
+/* AST viewer */
+.ast-viewer{font-family:var(--mono);font-size:11px;line-height:1.8;white-space:pre-wrap;
+  color:var(--text2);padding:16px;background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--r12);overflow-x:auto}
+.ast-key{color:var(--accent3)}
+.ast-str{color:var(--green)}
+.ast-num{color:var(--amber)}
+.ast-bool{color:var(--purple)}
+.ast-null{color:var(--text3)}
+
+/* Error */
+.error-box{background:rgba(242,85,85,.08);border:1px solid rgba(242,85,85,.3);border-radius:var(--r12);
+  padding:16px;color:var(--red);font-size:13px;display:flex;gap:10px}
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:60px 20px;text-align:center;gap:12px}
+.empty-icon{font-size:40px;opacity:.3}
+.empty-title{font-size:15px;font-weight:500;color:var(--text2)}
+.empty-sub{font-size:12px;color:var(--text3);max-width:280px;line-height:1.6}
+.loading{display:flex;align-items:center;gap:10px;justify-content:center;padding:40px;color:var(--text3)}
+.spinner{width:20px;height:20px;border:2px solid var(--border);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Upload area */
+.upload-area{border:2px dashed var(--border);border-radius:var(--r12);padding:24px;
+  text-align:center;color:var(--text3);cursor:pointer;transition:border-color .2s,background .2s}
+.upload-area:hover{border-color:var(--accent);background:rgba(79,142,247,.04)}
+.upload-area input{display:none}
+
+.node-colors{
+  --scan-color:#2DD4BF;--join-color:#9B6AF5;--filter-color:#F5A623;
+  --project-color:#4F8EF7;--sort-color:#F472B6;--limit-color:#3ECC7F
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─── API service ─────────────────────────────────────────────────────────────
+const API_BASE = 'http://localhost:3001/api';
+
+const api = {
+  execute: (sql, strategy) =>
+    fetch(`${API_BASE}/query/execute`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ sql, strategy })
+    }).then(r => r.json()),
+  tables: () => fetch(`${API_BASE}/query/tables`).then(r => r.json()),
+  examples: () => fetch(`${API_BASE}/query/examples`).then(r => r.json()),
+};
+
+// ─── Node type config ─────────────────────────────────────────────────────────
+const NODE_CONFIG = {
+  SeqScan:         { color:'#2DD4BF', icon:'⊞', label:'Seq Scan' },
+  NestedLoopJoin:  { color:'#9B6AF5', icon:'⟗', label:'Nested Loop' },
+  HashJoin:        { color:'#9B6AF5', icon:'#', label:'Hash Join' },
+  Filter:          { color:'#F5A623', icon:'⊲', label:'Filter' },
+  Project:         { color:'#4F8EF7', icon:'π', label:'Project' },
+  Sort:            { color:'#F472B6', icon:'↕', label:'Sort' },
+  Limit:           { color:'#3ECC7F', icon:'⌗', label:'Limit' },
+  TableScan:       { color:'#2DD4BF', icon:'⊞', label:'Table Scan' },
+  Selection:       { color:'#F5A623', icon:'σ', label:'Selection' },
+  Projection:      { color:'#4F8EF7', icon:'π', label:'Projection' },
+  Join:            { color:'#9B6AF5', icon:'⟗', label:'Join' },
+};
+
+// ─── Utility: JSON syntax highlighter ────────────────────────────────────────
+function highlightJSON(obj, indent=0) {
+  const s = JSON.stringify(obj, null, 2);
+  return s
+    .replace(/"([^"]+)":/g, '<span class="ast-key">"$1"</span>:')
+    .replace(/: "([^"]*)"/g, ': <span class="ast-str">"$1"</span>')
+    .replace(/: (\d+\.?\d*)/g, ': <span class="ast-num">$1</span>')
+    .replace(/: (true|false)/g, ': <span class="ast-bool">$1</span>')
+    .replace(/: null/g, ': <span class="ast-null">null</span>');
+}
+
+// ─── MiniTable component ──────────────────────────────────────────────────────
+function MiniTable({ rows, maxRows = 8 }) {
+  if (!rows || rows.length === 0) return <div style={{fontSize:11,color:'var(--text3)',fontStyle:'italic'}}>No rows</div>;
+  // Filter to only clean display columns (prefer table.col notation to avoid dupes)
+  const allKeys = Object.keys(rows[0]);
+  const keys = allKeys.filter(k => k.includes('.')).length > allKeys.length * 0.5
+    ? allKeys.filter(k => k.includes('.'))
+    : allKeys.filter(k => !allKeys.find(k2 => k2.includes('.') && k2.endsWith('.'+k)));
+  const displayKeys = keys.slice(0, 8);
+  const displayRows = rows.slice(0, maxRows);
+  return (
+    <div className="mini-table-wrap">
+      <table className="mini-table">
+        <thead><tr>{displayKeys.map(k=><th key={k}>{k.includes('.')?k.split('.').pop():k}</th>)}</tr></thead>
+        <tbody>{displayRows.map((row,i)=>(
+          <tr key={i}>{displayKeys.map(k=><td key={k} title={String(row[k]??'')}>{String(row[k]??'')}</td>)}</tr>
+        ))}</tbody>
+      </table>
+      {rows.length > maxRows && <div style={{fontSize:10,color:'var(--text3)',padding:'4px 8px'}}>+{rows.length-maxRows} more rows</div>}
+    </div>
+  );
+}
+
+// ─── PlanTree component ───────────────────────────────────────────────────────
+function PlanTreeNode({ node, activeNodeId, onNodeClick, depth=0 }) {
+  if (!node) return null;
+  const cfg = NODE_CONFIG[node.physicalType || node.logicalType || node.nodeType] || { color:'#4F8EF7', icon:'○', label: node.physicalType || node.nodeType };
+  const isActive = node.id === activeNodeId;
+  const hasChildren = node.children && node.children.length > 0;
+
+  return (
+    <div className="tree-node">
+      <div className="tree-node-box" style={{'--color':cfg.color}} onClick={()=>onNodeClick(node)}
+        data-active={isActive}>
+        <div className="node-type-badge">{cfg.icon} {cfg.label}</div>
+        <div className="node-desc" dangerouslySetInnerHTML={{__html: (node.description||'').replace(/"([^"]+)"/g,'<strong>"$1"</strong>') }}/>
+        <div className="node-stats">
+          {node.estimatedRows!=null&&<span className="node-stat">~{node.estimatedRows} rows</span>}
+          {node.estimatedCost!=null&&<span className="node-stat">cost:{node.estimatedCost.toFixed(1)}</span>}
+          {node.conditionText&&<span className="node-stat">{node.conditionText.slice(0,30)}{node.conditionText.length>30?'…':''}</span>}
+        </div>
+      </div>
+      {hasChildren && (
+        <>
+          <div className="tree-connector"/>
+          <div className="tree-children">
+            {node.children.map((child,i) => (
+              <PlanTreeNode key={child.id||i} node={child} activeNodeId={activeNodeId} onNodeClick={onNodeClick} depth={depth+1}/>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Inject active styles since we can't use CSS-in-JS easily
+function ActiveStyleInjector({ activeNodeId }) {
+  useEffect(() => {
+    const style = document.getElementById('active-node-style') || (() => {
+      const el = document.createElement('style');
+      el.id = 'active-node-style';
+      document.head.appendChild(el);
+      return el;
+    })();
+    style.textContent = activeNodeId ? '' : '';
+  }, [activeNodeId]);
+  return null;
+}
+
+// ─── Step Card component ──────────────────────────────────────────────────────
+function StepCard({ step, isActive }) {
+  const [showData, setShowData] = useState(false);
+  const cfg = NODE_CONFIG[step.physicalType] || { color:'#4F8EF7', icon:'○', label:step.physicalType };
+
+  const statsEntries = Object.entries(step.stats||{}).filter(([,v])=>typeof v==='number'||typeof v==='string');
+
+  return (
+    <div className={`step-card${isActive?' active-step':''}`} style={isActive?{borderColor:cfg.color}:{}}>
+      <span className="step-num">STEP {step.stepId}</span>
+      <div className="step-header">
+        <div className="step-type-icon" style={{background:`${cfg.color}20`,color:cfg.color}}>
+          {cfg.icon}
+        </div>
+        <div>
+          <div className="step-title">{step.description}</div>
+          <div className="step-subtitle">{cfg.label} · {step.totalOutputCount??step.outputRows?.length} rows out</div>
+        </div>
+      </div>
+      {step.explanation && (
+        <div className="step-explanation">{step.explanation}</div>
+      )}
+      {statsEntries.length > 0 && (
+        <div className="step-stats-grid">
+          {statsEntries.map(([k,v])=>(
+            <div className="stat-box" key={k}>
+              <div className="stat-box-label">{k.replace(/([A-Z])/g,' $1').toLowerCase()}</div>
+              <div className="stat-box-value">{typeof v==='number'?v.toLocaleString():v}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        {step.outputRows?.length > 0 && (
+          <button className="btn sm" onClick={()=>setShowData(s=>!s)}>
+            {showData?'▲ Hide':'▼ Show'} rows ({step.outputRows.length})
+          </button>
+        )}
+      </div>
+      {showData && step.outputRows?.length > 0 && (
+        <div style={{marginTop:8}}>
+          <MiniTable rows={step.outputRows} maxRows={6}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Cost Comparison component ────────────────────────────────────────────────
+function CostComparison({ plans, optimization }) {
+  if (!plans?.length) return null;
+  const maxCost = Math.max(...plans.map(p=>p.totalCost));
+  const colors = { nestedloop:'#9B6AF5', hash:'#F5A623', auto:'#4F8EF7' };
+
+  return (
+    <div>
+      <div className="opt-card">
+        <div className="section-label" style={{marginBottom:12}}>Plan Cost Comparison</div>
+        <div className="cost-bars">
+          {plans.map(plan=>(
+            <div className="cost-bar-row" key={plan.strategy}>
+              <div className="cost-bar-header">
+                <div className="cost-bar-label">
+                  <span style={{width:8,height:8,borderRadius:'50%',background:colors[plan.strategy]||'#4F8EF7',display:'inline-block'}}/>
+                  {plan.label}
+                  {plan.recommended&&<span className="badge-rec">✓ chosen</span>}
+                </div>
+                <div className="cost-bar-value">{plan.totalCost.toFixed(2)} units</div>
+              </div>
+              <div className="cost-bar-track">
+                <div className="cost-bar-fill" style={{
+                  width:`${(plan.totalCost/maxCost)*100}%`,
+                  background: plan.recommended ? colors[plan.strategy]||'#4F8EF7' : `${colors[plan.strategy]||'#4F8EF7'}80`
+                }}/>
+              </div>
+            </div>
+          ))}
+        </div>
+        {optimization?.costSavingsPercent > 0 && (
+          <div style={{marginTop:12,padding:'8px 10px',background:'rgba(62,204,127,.06)',borderRadius:8,border:'1px solid rgba(62,204,127,.2)',fontSize:12,color:'var(--green)'}}>
+            ✓ Chosen plan is <strong>{optimization.costSavingsPercent}%</strong> cheaper than the alternative
+          </div>
+        )}
+      </div>
+
+      {optimization?.optimizations?.length > 0 && (
+        <div className="opt-card">
+          <div className="section-label" style={{marginBottom:8}}>Optimizer Decisions</div>
+          {optimization.optimizations.map((opt,i)=>(
+            <div className="opt-rule" key={i}>
+              <div className="opt-rule-icon">⚡</div>
+              <div>
+                <div className="opt-rule-name">{opt.rule}</div>
+                <div className="opt-rule-desc">{opt.description}</div>
+                {opt.impact!=='N/A'&&<div className="opt-rule-impact">↑ {opt.impact}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {optimization?.costBreakdown?.length > 0 && (
+        <div className="opt-card">
+          <div className="section-label" style={{marginBottom:8}}>Cost Breakdown by Operator</div>
+          <table style={{width:'100%',fontSize:11,borderCollapse:'collapse'}}>
+            <thead>
+              <tr style={{color:'var(--text3)'}}>
+                <th style={{padding:'4px 8px',textAlign:'left',borderBottom:'1px solid var(--border)'}}>Operator</th>
+                <th style={{padding:'4px 8px',textAlign:'right',borderBottom:'1px solid var(--border)'}}>Est. Rows</th>
+                <th style={{padding:'4px 8px',textAlign:'right',borderBottom:'1px solid var(--border)'}}>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {optimization.costBreakdown.map((row,i)=>(
+                <tr key={i}>
+                  <td style={{padding:'4px 8px',borderBottom:'1px solid var(--border)',color:'var(--text2)'}}>
+                    {NODE_CONFIG[row.nodeType]?.icon||'○'} {row.nodeType}
+                  </td>
+                  <td style={{padding:'4px 8px',borderBottom:'1px solid var(--border)',textAlign:'right',fontFamily:'var(--mono)',color:'var(--text3)'}}>{row.estimatedRows}</td>
+                  <td style={{padding:'4px 8px',borderBottom:'1px solid var(--border)',textAlign:'right',fontFamily:'var(--mono)',color:'var(--accent)'}}>{row.estimatedCost}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Schema Panel ─────────────────────────────────────────────────────────────
+function SchemaPanel({ tables }) {
+  if (!tables?.length) return <div className="empty-state"><div className="empty-icon">◫</div><div className="empty-title">No tables available</div></div>;
+  return (
+    <div style={{padding:'0 4px'}}>
+      {tables.map(t=>(
+        <div className="schema-table" key={t.name}>
+          <div className="schema-header">
+            <span className="schema-name">📋 {t.name}</span>
+            <span className="schema-count">{t.rowCount} rows</span>
+          </div>
+          <div className="schema-cols">
+            {t.columns.map(c=><span className="col-pill" key={c}>{c}</span>)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Main App ─────────────────────────────────────────────────────────────────
+function App() {
+  const [sql, setSql] = useState('SELECT employees.name, departments.name FROM employees JOIN departments ON employees.department_id = departments.id WHERE employees.salary > 80000');
+  const [strategy, setStrategy] = useState('auto');
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [leftTab, setLeftTab] = useState('query');
+  const [vizTab, setVizTab] = useState('plan');
+  const [tables, setTables] = useState([]);
+  const [examples, setExamples] = useState([]);
+  const [activeNodeId, setActiveNodeId] = useState(null);
+  const [activeStep, setActiveStep] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [playSpeed, setPlaySpeed] = useState(1500);
+  const playRef = useRef(null);
+  const stepRefs = useRef({});
+
+  // Load tables and examples on mount
+  useEffect(()=>{
+    api.tables().then(d=>setTables(d.tables||[])).catch(()=>{});
+    api.examples().then(d=>setExamples(d.examples||[])).catch(()=>{});
+  },[]);
+
+  // Playback effect
+  useEffect(()=>{
+    if(!playing||!result?.execution?.steps) return;
+    const steps = result.execution.steps;
+    playRef.current = setInterval(()=>{
+      setActiveStep(s=>{
+        if(s>=steps.length-1){ setPlaying(false); return s; }
+        return s+1;
+      });
+    }, playSpeed);
+    return ()=>clearInterval(playRef.current);
+  },[playing, playSpeed, result]);
+
+  // Sync active node with active step
+  useEffect(()=>{
+    if(!result?.execution?.steps) return;
+    const step = result.execution.steps[activeStep];
+    if(step) setActiveNodeId(step.nodeId);
+  },[activeStep, result]);
+
+  // Auto-scroll to active step
+  useEffect(()=>{
+    const el = stepRefs.current[activeStep];
+    if(el) el.scrollIntoView({behavior:'smooth',block:'nearest'});
+  },[activeStep]);
+
+  const execute = useCallback(async ()=>{
+    if(!sql.trim()) return;
+    setLoading(true); setError(null); setResult(null);
+    setActiveStep(0); setPlaying(false); setActiveNodeId(null);
+    try {
+      const data = await api.execute(sql.trim(), strategy);
+      if(data.error) { setError(data.error); }
+      else { setResult(data); setVizTab('plan'); }
+    } catch(e) {
+      setError(`Cannot connect to backend. Make sure the server is running on port 3001.\n\n${e.message}`);
+    }
+    setLoading(false);
+  },[sql, strategy]);
+
+  const handleKeyDown = (e) => {
+    if((e.ctrlKey||e.metaKey)&&e.key==='Enter') { e.preventDefault(); execute(); }
+  };
+
+  const steps = result?.execution?.steps || [];
+  const progress = steps.length > 0 ? ((activeStep+1)/steps.length)*100 : 0;
+
+  return (
+    <div className="app">
+      {/* Header */}
+      <div className="header">
+        <div className="logo">SQL<span>Exec</span> Visualizer</div>
+        <div className="header-badge">Database Engine Simulation</div>
+        <div style={{flex:1}}/>
+        {result && (
+          <>
+            <div className="stat-chip">⏱ <strong>{result.execution?.executionTimeMs}ms</strong></div>
+            <div className="stat-chip">📊 <strong>{result.execution?.totalResultRows}</strong> rows</div>
+            <div className="stat-chip">⚡ <strong>{result.optimization?.chosenStrategy}</strong></div>
+          </>
+        )}
+      </div>
+
+      <div className="main">
+        {/* Left Panel */}
+        <div className="left-panel">
+          <div className="tabs">
+            {[['query','Query'],['schema','Schema'],['examples','Examples']].map(([v,l])=>(
+              <div key={v} className={`tab${leftTab===v?' active':''}`} onClick={()=>setLeftTab(v)}>{l}</div>
+            ))}
+          </div>
+
+          {leftTab==='query'&&(
+            <div className="tab-content">
+              <div className="section-label">SQL Query</div>
+              <div className="query-editor">
+                <textarea value={sql} onChange={e=>setSql(e.target.value)} onKeyDown={handleKeyDown}
+                  placeholder="Enter a SQL query… (Ctrl+Enter to run)"
+                  spellCheck={false}
+                />
+              </div>
+              <div className="strategy-row">
+                <span className="strategy-label">Join strategy:</span>
+                <div className="strategy-opts">
+                  {['auto','hash','nestedloop'].map(s=>(
+                    <div key={s} className={`strategy-opt${strategy===s?' active':''}`} onClick={()=>setStrategy(s)}>
+                      {s==='auto'?'Auto':s==='hash'?'Hash Join':'Nested Loop'}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="query-actions" style={{marginTop:10}}>
+                <button className="btn primary" onClick={execute} disabled={loading}>
+                  {loading?'Running…':'▶ Execute  (Ctrl+Enter)'}
+                </button>
+                <button className="btn" onClick={()=>{setSql('');setResult(null);setError(null)}}>Clear</button>
+              </div>
+
+              {result && (
+                <div style={{marginTop:16,display:'flex',flexDirection:'column',gap:6}}>
+                  <div className="section-label">Execution Summary</div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6}}>
+                    {[
+                      ['Strategy', result.optimization?.chosenStrategy||'—'],
+                      ['Steps', result.execution?.stats?.totalSteps||0],
+                      ['Result Rows', result.execution?.totalResultRows||0],
+                      ['Time', `${result.execution?.executionTimeMs}ms`],
+                    ].map(([l,v])=>(
+                      <div key={l} style={{background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:8,padding:'8px 10px'}}>
+                        <div style={{fontSize:10,color:'var(--text3)',textTransform:'uppercase',letterSpacing:.8}}>{l}</div>
+                        <div style={{fontSize:15,fontWeight:600,fontFamily:'var(--mono)',color:'var(--text)',marginTop:2}}>{v}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div style={{marginTop:16}}>
+                <div className="section-label" style={{marginBottom:8}}>Upload CSV Table</div>
+                <label className="upload-area">
+                  <input type="file" accept=".csv" onChange={async e=>{
+                    const file = e.target.files[0]; if(!file) return;
+                    const fd = new FormData(); fd.append('csv',file);
+                    fd.append('tableName', file.name.replace('.csv','').replace(/[^a-zA-Z0-9_]/g,'_').toLowerCase());
+                    try {
+                      const r = await fetch(`${API_BASE}/query/upload`,{method:'POST',body:fd}).then(r=>r.json());
+                      if(r.tableName) { alert(`✓ Table "${r.tableName}" loaded: ${r.rowCount} rows`); api.tables().then(d=>setTables(d.tables||[])); }
+                    } catch(e) { alert('Upload failed: '+e.message); }
+                  }}/>
+                  <div style={{fontSize:13}}>📂 Drop CSV or click to upload</div>
+                  <div style={{fontSize:11,marginTop:4}}>Creates a new queryable table</div>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {leftTab==='schema'&&(
+            <div className="tab-content">
+              <SchemaPanel tables={tables}/>
+            </div>
+          )}
+
+          {leftTab==='examples'&&(
+            <div className="examples-list">
+              <div className="section-label" style={{padding:'0 4px 4px'}}>Example Queries</div>
+              {examples.map((ex,i)=>(
+                <div key={i} className="example-item" onClick={()=>{setSql(ex.sql);setLeftTab('query')}}>
+                  <div className="example-title">{ex.label}</div>
+                  <div className="example-sql">{ex.sql}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Right Visualization Panel */}
+        <div className="right-panel">
+          {/* Status bar */}
+          <div className="status-bar">
+            <span className={`status-dot${loading?' running':result?' ready':error?' error':''}`}/>
+            <span>{loading?'Executing query…':error?'Error':result?'Query complete':'Ready'}</span>
+            {result?.ast && <>
+              <span>·</span>
+              <span className="stat-chip">Tables: <strong>{(result.ast.joins?.length||0)+1}</strong></span>
+              <span className="stat-chip">Has JOIN: <strong>{result.ast.joins?.length>0?'Yes':'No'}</strong></span>
+              <span className="stat-chip">Has WHERE: <strong>{result.ast.where?'Yes':'No'}</strong></span>
+            </>}
+          </div>
+
+          {/* Viz Tabs */}
+          <div className="viz-tabs">
+            {[
+              ['plan','Execution Plan'],['steps','Step Playback'],
+              ['cost','Cost Analysis'],['results','Results'],['ast','AST'],
+            ].map(([v,l])=>(
+              <div key={v} className={`viz-tab${vizTab===v?' active':''}`} onClick={()=>setVizTab(v)}>
+                {l}
+                {v==='steps'&&steps.length>0&&<span style={{marginLeft:4,fontSize:10,color:'var(--text3)'}}>({steps.length})</span>}
+              </div>
+            ))}
+          </div>
+
+          {/* Viz Content */}
+          <div className="viz-content">
+            {loading && <div className="loading"><div className="spinner"/><span>Parsing, planning and executing…</span></div>}
+
+            {error && !loading && (
+              <div className="error-box">
+                <span>⚠</span>
+                <div>
+                  <div style={{fontWeight:600,marginBottom:4}}>Error</div>
+                  <pre style={{whiteSpace:'pre-wrap',fontSize:12}}>{error}</pre>
+                </div>
+              </div>
+            )}
+
+            {!loading && !result && !error && (
+              <div className="empty-state">
+                <div className="empty-icon">⚡</div>
+                <div className="empty-title">Ready to execute</div>
+                <div className="empty-sub">Enter a SQL query in the left panel and press Execute to visualize the query execution plan step-by-step.</div>
+              </div>
+            )}
+
+            {/* ── Plan Tree Tab ── */}
+            {vizTab==='plan' && result && !loading && (
+              <div>
+                <div style={{marginBottom:16,display:'flex',gap:8,flexWrap:'wrap'}}>
+                  <div style={{fontSize:12,color:'var(--text3)',flex:1}}>
+                    Physical plan tree · Click any node to highlight steps
+                  </div>
+                  {['SeqScan','HashJoin','NestedLoopJoin','Filter','Project'].map(t=>(
+                    <div key={t} style={{display:'flex',alignItems:'center',gap:4,fontSize:10,color:'var(--text3)'}}>
+                      <span style={{width:8,height:8,borderRadius:2,background:NODE_CONFIG[t]?.color||'#4F8EF7',display:'inline-block'}}/>
+                      {NODE_CONFIG[t]?.label||t}
+                    </div>
+                  ))}
+                </div>
+                <div className="plan-tree">
+                  <PlanTreeNode
+                    node={result.physicalPlan}
+                    activeNodeId={activeNodeId}
+                    onNodeClick={node=>{
+                      setActiveNodeId(node.id);
+                      const stepIdx = steps.findIndex(s=>s.nodeId===node.id);
+                      if(stepIdx>=0){ setActiveStep(stepIdx); setVizTab('steps'); }
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ── Step Playback Tab ── */}
+            {vizTab==='steps' && result && !loading && (
+              <div>
+                {/* Playback Controls */}
+                <div className="playback-bar">
+                  <div className="playback-controls">
+                    <button className="play-btn" onClick={()=>{
+                      if(activeStep>=steps.length-1&&!playing){setActiveStep(0);setPlaying(true);}
+                      else setPlaying(p=>!p);
+                    }}>
+                      {playing?'⏸':'▶'}
+                    </button>
+                    <button className="btn sm" onClick={()=>setActiveStep(s=>Math.max(0,s-1))} disabled={activeStep===0}>◀</button>
+                    <button className="btn sm" onClick={()=>setActiveStep(s=>Math.min(steps.length-1,s+1))} disabled={activeStep===steps.length-1}>▶</button>
+                    <button className="btn sm" onClick={()=>{setActiveStep(0);setPlaying(false);}}>⏮</button>
+                    <div className="step-info">
+                      <strong>Step {activeStep+1}</strong> / {steps.length} · {steps[activeStep]?.physicalType}
+                    </div>
+                  </div>
+                  <div className="progress-bar">
+                    <div className="progress-fill" style={{width:`${progress}%`}}/>
+                  </div>
+                  <div className="speed-row">
+                    <span>Speed:</span>
+                    <input type="range" className="speed-input" min="300" max="3000" step="100"
+                      value={playSpeed} onChange={e=>setPlaySpeed(Number(e.target.value))}/>
+                    <span>{(playSpeed/1000).toFixed(1)}s/step</span>
+                  </div>
+                </div>
+
+                {/* Step cards */}
+                <div className="steps-container">
+                  {steps.map((step,i)=>(
+                    <div key={step.stepId} ref={el=>stepRefs.current[i]=el}
+                      onClick={()=>{setActiveStep(i);setActiveNodeId(step.nodeId)}}>
+                      <StepCard step={step} isActive={i===activeStep}/>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ── Cost Analysis Tab ── */}
+            {vizTab==='cost' && result && !loading && (
+              <CostComparison plans={result.allPlans} optimization={result.optimization}/>
+            )}
+
+            {/* ── Results Tab ── */}
+            {vizTab==='results' && result && !loading && (
+              <div className="results-section" style={{padding:0}}>
+                <div className="results-header">
+                  <div className="section-label">{result.execution.totalResultRows} rows returned</div>
+                  <div className="results-count">Showing first {Math.min(100, result.execution.totalResultRows)}</div>
+                </div>
+                {result.execution.finalResult?.length > 0 ? (
+                  <div className="result-table-wrap">
+                    <table className="result-table">
+                      <thead><tr>
+                        {(() => {
+                          const rows = result.execution.finalResult;
+                          const allKeys = Object.keys(rows[0]||{});
+                          const keys = allKeys.filter(k=>k.includes('.')).length > allKeys.length/2
+                            ? allKeys.filter(k=>k.includes('.'))
+                            : allKeys.filter(k=>!allKeys.find(k2=>k2.includes('.')&&k2.endsWith('.'+k)));
+                          return keys.map(k=><th key={k}>{k.includes('.')?k.split('.').pop():k}<br/><span style={{fontWeight:400,textTransform:'none',letterSpacing:0,color:'var(--text3)',fontSize:9}}>{k}</span></th>);
+                        })()}
+                      </tr></thead>
+                      <tbody>
+                        {result.execution.finalResult.map((row,i)=>{
+                          const allKeys = Object.keys(row);
+                          const keys = allKeys.filter(k=>k.includes('.')).length > allKeys.length/2
+                            ? allKeys.filter(k=>k.includes('.'))
+                            : allKeys.filter(k=>!allKeys.find(k2=>k2.includes('.')&&k2.endsWith('.'+k)));
+                          return <tr key={i}>{keys.map(k=><td key={k} title={String(row[k]??'')}>{String(row[k]??'')}</td>)}</tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="empty-state"><div className="empty-icon">∅</div><div className="empty-title">No rows returned</div></div>
+                )}
+              </div>
+            )}
+
+            {/* ── AST Tab ── */}
+            {vizTab==='ast' && result && !loading && (
+              <div>
+                <div style={{marginBottom:12}}>
+                  <div className="section-label">Abstract Syntax Tree</div>
+                  <div style={{fontSize:12,color:'var(--text3)',marginTop:4}}>SQL parsed into a structured representation</div>
+                </div>
+                <div className="ast-viewer" dangerouslySetInnerHTML={{__html: highlightJSON(result.ast)}}/>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

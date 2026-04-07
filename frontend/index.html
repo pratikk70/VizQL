@@ -281,7 +281,8 @@ table.result-table{width:100%;border-collapse:collapse;font-size:12px}
 const { useState, useEffect, useRef, useCallback } = React;
 
 // ─── API service ─────────────────────────────────────────────────────────────
-const API_BASE = 'http://localhost:3001/api';
+// Replace with your actual Render URL
+const API_BASE = 'https://vizql.onrender.com/api';
 
 const api = {
   execute: (sql, strategy) =>

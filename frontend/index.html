@@ -441,7 +441,7 @@ function StepCard({ step, isActive }) {
 // ─── Cost Comparison component ────────────────────────────────────────────────
 function CostComparison({ plans, optimization }) {
   if (!plans?.length) return null;
-  const maxCost = Math.max(...plans.map(p=>p.totalCost));
+  const maxCost = Math.max(...plans.map(p=>p.totalCost || 0));
   const colors = { nestedloop:'#9B6AF5', hash:'#F5A623', auto:'#4F8EF7' };
 
   return (
@@ -457,11 +457,11 @@ function CostComparison({ plans, optimization }) {
                   {plan.label}
                   {plan.recommended&&<span className="badge-rec">✓ chosen</span>}
                 </div>
-                <div className="cost-bar-value">{plan.totalCost.toFixed(2)} units</div>
+                <div className="cost-bar-value">{(plan.totalCost || 0).toFixed(2)} units</div>
               </div>
               <div className="cost-bar-track">
                 <div className="cost-bar-fill" style={{
-                  width:`${(plan.totalCost/maxCost)*100}%`,
+                  width:`${((plan.totalCost || 0)/maxCost)*100}%`,
                   background: plan.recommended ? colors[plan.strategy]||'#4F8EF7' : `${colors[plan.strategy]||'#4F8EF7'}80`
                 }}/>
               </div>
@@ -620,8 +620,8 @@ function App() {
         <div style={{flex:1}}/>
         {result && (
           <>
-            <div className="stat-chip">⏱ <strong>{result.execution?.executionTimeMs}ms</strong></div>
-            <div className="stat-chip">📊 <strong>{result.execution?.totalResultRows}</strong> rows</div>
+            <div className="stat-chip">⏱ <strong>{result.execution?.executionTime || 0}ms</strong></div>
+            <div className="stat-chip">📊 <strong>{result.execution?.totalRows || 0}</strong> rows</div>
             <div className="stat-chip">⚡ <strong>{result.optimization?.chosenStrategy}</strong></div>
           </>
         )}
@@ -668,9 +668,9 @@ function App() {
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6}}>
                     {[
                       ['Strategy', result.optimization?.chosenStrategy||'—'],
-                      ['Steps', result.execution?.stats?.totalSteps||0],
-                      ['Result Rows', result.execution?.totalResultRows||0],
-                      ['Time', `${result.execution?.executionTimeMs}ms`],
+                      ['Steps', result.execution?.steps?.length || 0],
+                      ['Result Rows', result.execution?.totalRows || 0],
+                      ['Time', `${result.execution?.executionTime || 0}ms`],
                     ].map(([l,v])=>(
                       <div key={l} style={{background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:8,padding:'8px 10px'}}>
                         <div style={{fontSize:10,color:'var(--text3)',textTransform:'uppercase',letterSpacing:.8}}>{l}</div>
@@ -847,8 +847,8 @@ function App() {
             {vizTab==='results' && result && !loading && (
               <div className="results-section" style={{padding:0}}>
                 <div className="results-header">
-                  <div className="section-label">{result.execution.totalResultRows} rows returned</div>
-                  <div className="results-count">Showing first {Math.min(100, result.execution.totalResultRows)}</div>
+                  <div className="section-label">{result.execution.totalRows || 0} rows returned</div>
+                  <div className="results-count">Showing first {Math.min(100, result.execution.totalRows || 0)}</div>
                 </div>
                 {result.execution.finalResult?.length > 0 ? (
                   <div className="result-table-wrap">

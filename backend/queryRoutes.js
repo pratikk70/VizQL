@@ -78,19 +78,16 @@ router.post('/execute', (req, res) => {
       physicalPlan: chosenPlan,
       allPlans: optimization.costComparison,
       optimization: {
-        chosenStrategy: strategy === 'auto' ? optimization.chosenStrategy : strategy,
-        optimizations: optimization.optimizations,
-        costComparison: optimization.costComparison,
-        costBreakdown: optimization.costBreakdown,
-        costSavingsPercent: optimization.costSavingsPercent,
-      },
+      chosenStrategy: strategy === 'auto' ? optimization.chosenStrategy : strategy,
+      costComparison: optimization.costComparison,
+      costSavingsPercent: optimization.costSavingsPercent
+    },
       execution: {
         steps: execution.steps,
         finalResult: execution.finalResult,
-        totalResultRows: execution.totalResultRows,
-        executionTimeMs: execution.executionTimeMs,
-        stats: execution.stats,
-      },
+        totalRows: execution.totalRows,          // ✅ FIX
+        executionTime: execution.executionTime   // ✅ FIX
+    }
     });
 
   } catch (err) {

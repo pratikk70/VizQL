@@ -1,7 +1,3 @@
-/**
- * Improved Execution Engine (Step-Level Simulation)
- */
-
 const { expressionToString } = require('./logicalPlanner');
 
 // ---------------- Expression Evaluator ----------------
@@ -9,8 +5,7 @@ function evalExpr(expr, row) {
   if (!expr) return true;
 
   switch (expr.type) {
-    case 'Literal':
-      return expr.value;
+    case 'Literal': return expr.value;
 
     case 'Identifier': {
       if (expr.table) {
@@ -72,7 +67,8 @@ function executeSeqScan(node, tables, steps) {
 
     steps.push({
       stepId: steps.length + 1,
-      physicalType: "SeqScan-Step",
+      type: "SCAN",
+      physicalType: node.physicalType,
       description: `Reading row ${idx} from ${node.table}`,
       row: qualified
     });
@@ -81,27 +77,24 @@ function executeSeqScan(node, tables, steps) {
   return result;
 }
 
-// ---------------- Nested Loop Join (STEP MODE) ----------------
+// ---------------- Nested Loop Join ----------------
 function executeNestedLoopJoin(node, tables, steps, executeNode) {
   const leftRows = executeNode(node.children[0], tables, steps);
   const rightRows = executeNode(node.children[1], tables, steps);
 
   const result = [];
-  let comparisons = 0;
 
   for (let i = 0; i < leftRows.length; i++) {
     for (let j = 0; j < rightRows.length; j++) {
-      comparisons++;
-
       const combined = { ...leftRows[i], ...rightRows[j] };
       const match = evalExpr(node.condition, combined);
 
       steps.push({
         stepId: steps.length + 1,
-        physicalType: "NestedLoopJoin-Step",
+        type: "JOIN",
+        physicalType: "NestedLoopJoin",
         description: `Compare L${i} with R${j}`,
-        match,
-        row: combined
+        match
       });
 
       if (match) result.push(combined);
@@ -111,25 +104,22 @@ function executeNestedLoopJoin(node, tables, steps, executeNode) {
   return result;
 }
 
-// ---------------- Hash Join (Improved + Safe) ----------------
+// ---------------- Hash Join ----------------
 function executeHashJoin(node, tables, steps, executeNode) {
   const leftRows = executeNode(node.children[0], tables, steps);
   const rightRows = executeNode(node.children[1], tables, steps);
 
   const result = [];
 
-  // Try extracting keys
   const leftKey = node.condition?.left;
   const rightKey = node.condition?.right;
 
   if (!leftKey || !rightKey) {
-    // fallback to nested loop
     return executeNestedLoopJoin(node, tables, steps, executeNode);
   }
 
   const hash = new Map();
 
-  // Build phase
   rightRows.forEach((row, idx) => {
     const key = evalExpr(rightKey, row);
     if (!hash.has(key)) hash.set(key, []);
@@ -137,20 +127,19 @@ function executeHashJoin(node, tables, steps, executeNode) {
 
     steps.push({
       stepId: steps.length + 1,
-      physicalType: "Hash-Build",
+      type: "HASH_BUILD",
       description: `Insert row ${idx} into hash`,
       key
     });
   });
 
-  // Probe phase
   leftRows.forEach((row, idx) => {
     const key = evalExpr(leftKey, row);
     const matches = hash.get(key) || [];
 
     steps.push({
       stepId: steps.length + 1,
-      physicalType: "Hash-Probe",
+      type: "HASH_PROBE",
       description: `Probe key ${key}`,
       matches: matches.length
     });
@@ -173,8 +162,8 @@ function executeFilter(node, tables, steps, executeNode) {
 
     steps.push({
       stepId: steps.length + 1,
-      physicalType: "Filter-Step",
-      description: `Row ${idx} filter check`,
+      type: "FILTER",
+      description: `Row ${idx} filter`,
       pass
     });
 
@@ -188,7 +177,7 @@ function executeFilter(node, tables, steps, executeNode) {
 function executeProject(node, tables, steps, executeNode) {
   const input = executeNode(node.children[0], tables, steps);
 
-  const result = input.map(row => {
+  return input.map(row => {
     const obj = {};
     for (const col of node.columns || []) {
       const val = evalExpr(col.expr, row);
@@ -196,32 +185,45 @@ function executeProject(node, tables, steps, executeNode) {
     }
     return obj;
   });
-
-  return result;
 }
 
-// ---------------- Dispatcher ----------------
+// ---------------- Dispatcher (FIXED) ----------------
 function executeNode(node, tables, steps) {
   switch (node.physicalType) {
-    case 'SeqScan': return executeSeqScan(node, tables, steps);
-    case 'NestedLoopJoin': return executeNestedLoopJoin(node, tables, steps, executeNode);
-    case 'HashJoin': return executeHashJoin(node, tables, steps, executeNode);
-    case 'Filter': return executeFilter(node, tables, steps, executeNode);
-    case 'Project': return executeProject(node, tables, steps, executeNode);
+    case 'SeqScan':
+    case 'IndexScan':   // ✅ FIX: IndexScan support added
+      return executeSeqScan(node, tables, steps);
+
+    case 'NestedLoopJoin':
+      return executeNestedLoopJoin(node, tables, steps, executeNode);
+
+    case 'HashJoin':
+      return executeHashJoin(node, tables, steps, executeNode);
+
+    case 'Filter':
+      return executeFilter(node, tables, steps, executeNode);
+
+    case 'Project':
+      return executeProject(node, tables, steps, executeNode);
+
     default:
       throw new Error(`Unknown operator ${node.physicalType}`);
   }
 }
 
-// ---------------- Main ----------------
+// ---------------- Main (FIXED TIME) ----------------
 function executePlan(plan, tables) {
   const steps = [];
+
+  const start = performance.now();   // ✅ FIX
   const result = executeNode(plan, tables, steps);
+  const end = performance.now();
 
   return {
     steps,
     finalResult: result,
-    totalRows: result.length
+    totalRows: result.length,
+    executionTime: (end - start).toFixed(2) // ✅ FIX
   };
 }
 

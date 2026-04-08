@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks');
 const { expressionToString } = require('./logicalPlanner');
 
 // ---------------- Expression Evaluator ----------------
@@ -213,18 +214,31 @@ function executeNode(node, tables, steps) {
 
 // ---------------- Main (FIXED TIME) ----------------
 function executePlan(plan, tables) {
-  const steps = [];
+  try {
+    const steps = [];
 
-  const start = performance.now();   // ✅ FIX
-  const result = executeNode(plan, tables, steps);
-  const end = performance.now();
+    const start = performance.now();
+    const result = executeNode(plan, tables, steps);
+    const end = performance.now();
 
-  return {
-    steps,
-    finalResult: result,
-    totalRows: result.length,
-    executionTime: (end - start).toFixed(2) // ✅ FIX
-  };
+    return {
+      steps,
+      finalResult: result,
+      totalRows: result.length,
+      executionTime: (end - start).toFixed(2)
+    };
+
+  } catch (err) {
+    console.error("Execution Error:", err);
+
+    return {
+      steps: [],
+      finalResult: [],
+      totalRows: 0,
+      executionTime: 0,
+      error: err.message
+    };
+  }
 }
 
 module.exports = { executePlan };
